@@ -6,7 +6,10 @@ use hemtt_workspace::{
     reporting::{Code, Codes, Diagnostic, Processed, Severity},
 };
 
-use crate::{BinaryCommand, Expression, Statement, analyze::LintData};
+use crate::{
+    BinaryCommand, Expression, Statement,
+    analyze::{LintData, inspector::SqfType},
+};
 
 crate::analyze::lint!(LintS45ArrayAppend);
 
@@ -49,8 +52,9 @@ MY_array = MY_array + ["a"];  // _b keeps the old array, no "a"
 MY_array append ["a"];        // _b sees "a", it is the same array
 ```
 
-Only reported when the right hand side is an array literal, so numeric and string `+` are not
-affected."#
+Reported when the right hand side is an array literal, or when it is something HEMTT can tell is
+an array, so numeric and string `+` are not affected. A right hand side whose type cannot be
+determined is left alone."#
     }
 
     fn default_config(&self) -> LintConfig {
@@ -73,7 +77,7 @@ impl LintRunner<LintData> for Runner {
         processed: Option<&hemtt_workspace::reporting::Processed>,
         _runtime: &hemtt_common::config::RuntimeArguments,
         target: &Self::Target,
-        _data: &LintData,
+        data: &LintData,
     ) -> Codes {
         let Some(processed) = processed else {
             return Vec::new();
@@ -93,18 +97,30 @@ impl LintRunner<LintData> for Runner {
         if name != assigned {
             return Vec::new();
         }
-        // an array literal is the only right hand side that is certainly an array,
-        // a variable could just as easily be a number or a string
-        let (Expression::Array(elements, _) | Expression::ConsumeableArray(elements, _)) = &**rhs
-        else {
-            return Vec::new();
-        };
-
-        // a single element does not need a temporary array built for it
-        let (command, value) = if let [element] = &elements[..] {
-            ("pushBack", element.source(true))
-        } else {
-            ("append", rhs.source(true))
+        let (command, value) = match &**rhs {
+            // a single element does not need a temporary array built for it
+            Expression::Array(elements, _) | Expression::ConsumeableArray(elements, _) => {
+                if let [element] = &elements[..] {
+                    ("pushBack", element.source(true))
+                } else {
+                    ("append", rhs.source(true))
+                }
+            }
+            // anything else is only an array if the inspector is certain of it, since `+` on
+            // numbers and strings is perfectly ordinary. `Unknown` is the common answer here and
+            // has to be left alone: the wiki does not describe every command's return type.
+            _ => {
+                if !data.types().is(&rhs.span(), SqfType::Array).is_yes() {
+                    return Vec::new();
+                }
+                // `_a append _a` walks the array it is extending, so leave self-extension be
+                if let Expression::Variable(rhs_name, _) = &**rhs
+                    && rhs_name.eq_ignore_ascii_case(name)
+                {
+                    return Vec::new();
+                }
+                ("append", rhs.source(true))
+            }
         };
 
         vec![Arc::new(CodeS45ArrayAppend::new(

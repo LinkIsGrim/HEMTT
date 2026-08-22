@@ -56,6 +56,32 @@ mod tests {
     inspect!(test_variable_usage);
 
     #[test]
+    /// The type map is what lints see, so this checks the answers rather than the raw sets:
+    /// a literal and a command with a known return are `Yes`, a number is `No`, and anything the
+    /// wiki cannot describe or that could go either way is `Unknown`.
+    pub fn test_type_map() {
+        use hemtt_sqf::Statement;
+        use hemtt_sqf::analyze::inspector::SqfType;
+
+        let (_pro, sqf, _database) = get_statements("test_type_map.sqf");
+        let types = sqf.types();
+        let answers = sqf
+            .content()
+            .iter()
+            .filter_map(|statement| {
+                let Statement::AssignLocal(name, expression, _) = statement else {
+                    return None;
+                };
+                Some((
+                    name.clone(),
+                    format!("{:?}", types.is(&expression.span(), SqfType::Array)),
+                ))
+            })
+            .collect::<Vec<_>>();
+        insta::assert_compact_debug_snapshot!(answers);
+    }
+
+    #[test]
     #[ignore = "more of a test of the wiki than of hemtt, may break on bad edits to the wiki"]
     pub fn test_wiki_examples() {
         let mut all_examples = String::from("a=1; b=2;"); // gvars get defined in some examples

@@ -131,6 +131,7 @@ expression: ast
                     source: "private thinghi = _x + \"test\";",
                     span: 94..124,
                     issues: [],
+                    types: TypeMap(0 spans),
                 },
             ),
             Array(

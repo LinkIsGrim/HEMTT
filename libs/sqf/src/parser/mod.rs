@@ -45,7 +45,9 @@ pub fn run(database: &Database, processed: &Processed) -> Result<Statements, Par
         ParserError::ParsingError(errors)
     })?;
     statements.source = processed.as_str().into();
-    statements.issues = inspector::run_processed(&statements, processed, database);
+    let (issues, types) = inspector::run_processed(&statements, processed, database);
+    statements.issues = issues;
+    statements.types = Arc::new(types);
     Ok(statements)
 }
 
@@ -235,6 +237,7 @@ fn statements<'a>(
                 span,
                 content,
                 issues: vec![],
+                types: Arc::default(),
             })
     })
 }

@@ -10,7 +10,7 @@ use std::{ops::Range, sync::Arc};
 
 pub use self::error::Error;
 
-use analyze::inspector::Issue;
+use analyze::inspector::{Issue, TypeMap};
 use arma3_wiki::model::Version;
 #[doc(no_inline)]
 pub use float_ord::FloatOrd as Scalar;
@@ -24,6 +24,8 @@ pub struct Statements {
     source: Arc<str>,
     span: Range<usize>,
     issues: Vec<Issue>,
+    /// Types inferred for each expression, only populated on the root of a parsed file
+    types: Arc<TypeMap>,
 }
 
 impl Statements {
@@ -45,6 +47,15 @@ impl Statements {
     #[must_use]
     pub const fn issues(&self) -> &Vec<Issue> {
         &self.issues
+    }
+
+    #[must_use]
+    /// Types inferred for each expression in this file
+    ///
+    /// Only the root of a parsed file carries these; the nested [`Statements`] of a code block
+    /// hold an empty map, because the root's covers every span in the file.
+    pub const fn types(&self) -> &Arc<TypeMap> {
+        &self.types
     }
 
     #[must_use]

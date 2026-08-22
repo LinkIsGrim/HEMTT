@@ -18,7 +18,9 @@ mod commands;
 mod external_functions;
 mod game_value;
 mod issue;
+mod types;
 pub use issue::{InvalidArgs, Issue};
+pub use types::{Certainty, SqfType, TypeMap};
 
 #[derive(Debug, Clone, Hash, PartialEq, Eq)]
 pub enum VarSource {
@@ -86,6 +88,7 @@ pub struct Inspector<'a> {
     code_active: IndexSet<Expression>,
     scopes: Vec<ScriptScope>,
     database: &'a Database,
+    types: TypeMap,
 }
 
 impl<'a> Inspector<'a> {
@@ -100,6 +103,7 @@ impl<'a> Inspector<'a> {
             code_active: IndexSet::new(),
             scopes: Vec::new(),
             database,
+            types: TypeMap::default(),
         };
         inspector.scope_push(false);
         inspector
@@ -134,7 +138,7 @@ impl<'a> Inspector<'a> {
         self.scopes.pop();
     }
     #[must_use]
-    pub fn finish(mut self) -> Vec<Issue> {
+    pub fn finish(mut self) -> (Vec<Issue>, TypeMap) {
         self.scope_pop();
         debug_assert!(self.scopes.is_empty());
         let unused = &self.code_seen - &self.code_used;
@@ -148,7 +152,7 @@ impl<'a> Inspector<'a> {
             self.eval_statements(statements, false);
             self.scope_pop();
         }
-        self.errors.into_iter().collect()
+        (self.errors.into_iter().collect(), self.types)
     }
 
     pub fn code_seen(&mut self, expression: &Expression) {
@@ -681,6 +685,8 @@ impl<'a> Inspector<'a> {
                 .map(|(gv, _)| format!("{gv:?}"))
                 .collect::<Vec<_>>()
         );
+        self.types
+            .record(expression.span(), possible_values.iter().map(|(gv, _)| gv));
         #[allow(clippy::let_and_return)]
         possible_values
     }
@@ -742,13 +748,13 @@ impl<'a> Inspector<'a> {
 }
 
 #[must_use]
-/// Run statements and return issues
+/// Run statements and return issues, along with the types inferred for each expression
 /// # Panics
 pub fn run_processed(
     statements: &Statements,
     processed: &Processed,
     database: &Database,
-) -> Vec<Issue> {
+) -> (Vec<Issue>, TypeMap) {
     static RE_IGNORE_VARIABLES: OnceLock<Regex> = OnceLock::new();
     static RE_IGNORE_VARIABLE_ENTRIES: OnceLock<Regex> = OnceLock::new();
 
@@ -772,7 +778,7 @@ pub fn run_processed(
 
     let mut inspector = Inspector::new(&ignored_vars, database);
     inspector.eval_statements(statements, true);
-    let issues = inspector.finish();
+    let (issues, types) = inspector.finish();
     // for ig in ignored_vars.clone() {
     //     if ig == "_this" || ig == "_fnc_scriptname" || ig == "_fnc_scriptnameparent" {
     //         continue;
@@ -795,5 +801,5 @@ pub fn run_processed(
     //     }
     // }
     #[allow(clippy::let_and_return)]
-    issues
+    (issues, types)
 }

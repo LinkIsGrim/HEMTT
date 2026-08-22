@@ -1,0 +1,5 @@
+---
+source: libs/sqf/tests/inspector.rs
+expression: answers
+---
+[("_literalArray", "Yes"), ("_commandArray", "Yes"), ("_staleWikiEntry", "Unknown"), ("_number", "No"), ("_countIsNumber", "No"), ("_string", "No"), ("_unmappedGlobal", "Unknown"), ("_ifWithoutElse", "Unknown")]

@@ -80,7 +80,9 @@ impl GameValue {
         let mut return_types = IndexSet::new();
         let cmd_name = expression.command_name().expect("has a name");
         let Some(command) = database.wiki().commands().get(cmd_name) else {
-            println!("cmd {cmd_name} not in db?");
+            // nothing is known about this command, so every expression built on it degrades to
+            // Anything, which reads as `Unknown` to lints rather than as a wrong answer
+            warn!("`{cmd_name}` is not in the wiki database, its type cannot be inferred");
             return (
                 IndexSet::from([Self::Anything]),
                 IndexSet::new(),

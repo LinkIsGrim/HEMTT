@@ -3,6 +3,7 @@ pub mod lints {
 }
 
 pub mod inspector;
+use inspector::TypeMap;
 use std::{
     collections::HashSet,
     sync::{Arc, Mutex},
@@ -79,6 +80,7 @@ pub fn analyze(
             localizations: localizations.clone(),
             functions_used: functions_used.clone(),
             functions_defined: functions_defined.clone(),
+            types: statements.types().clone(),
         },
         project,
         processed,
@@ -189,6 +191,19 @@ pub struct LintData {
     pub(crate) localizations: Arc<Mutex<Localizations>>,
     pub(crate) functions_used: Arc<Mutex<UsedFunctions>>,
     pub(crate) functions_defined: Arc<Mutex<DefinedFunctions>>,
+    pub(crate) types: Arc<TypeMap>,
+}
+
+impl LintData {
+    #[must_use]
+    /// Types the inspector inferred for the file being linted
+    ///
+    /// Empty when linting outside a file, such as the addon level lints run by [`lint_all`]. Query
+    /// it with [`TypeMap::is`]; an empty map answers [`inspector::Certainty::Unknown`] throughout,
+    /// which is the same answer a lint gets for anything the wiki does not describe.
+    pub fn types(&self) -> &TypeMap {
+        &self.types
+    }
 }
 pub struct SqfReport {
     localizations: Localizations,
@@ -404,6 +419,8 @@ pub fn lint_all(
             localizations: Arc::new(Mutex::new(vec![])),
             functions_used: Arc::new(Mutex::new(vec![])),
             functions_defined: Arc::new(Mutex::new(HashSet::new())),
+            // addon level lints are not looking at a file, so there is nothing to infer types for
+            types: Arc::new(TypeMap::default()),
         },
         project_config,
         None,
